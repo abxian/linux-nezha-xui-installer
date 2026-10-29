@@ -59,6 +59,8 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/abxian/linux-nezha-
 
 当前 `install.sh` 会执行一次干净重装：先下载并校验 x-ui `0.3.2` 和最新稳定版 Xray，完整备份已有 `/usr/local/x-ui`、`/etc/x-ui`、service 与命令，再初始化新数据库。安装失败且尚未提交结果时会尝试自动恢复旧版。
 
+`2026-10-30 R3` 已修复新版 Xray 输出多行版本信息时，在 `set -o pipefail` 下通过 `head` 读取首行而触发 `SIGPIPE`、退出码 `141` 的问题。若日志显示“安装尚未修改旧安装，退出码 141”，直接重新执行上面同一条命令即可；旧安装在该故障发生前没有被修改。
+
 默认配置：
 
 | 配置 | 默认值 |

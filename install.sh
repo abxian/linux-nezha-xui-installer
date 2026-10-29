@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BUILD: MULTIIP-ARCHIVE-FIX-20261019-R2
+# BUILD: MULTIIP-ARCHIVE-FIX-20261030-R3
 # Fresh legacy x-ui 0.3.2 + recent Xray; multi-IP one-port Shadowsocks.
 set -Eeuo pipefail
 umask 077
@@ -92,7 +92,7 @@ PY_JSON
 }
 trap rollback ERR EXIT
 
-echo '[installer] BUILD: MULTIIP-ARCHIVE-FIX-20261019-R2'
+echo '[installer] BUILD: MULTIIP-ARCHIVE-FIX-20261030-R3'
 echo '[1/7] 安装依赖并检测公网 IP'
 apt-get update -qq
 apt-get install -y -qq curl ca-certificates unzip tar python3 iproute2 procps >/dev/null
@@ -136,7 +136,10 @@ echo "准备安装 Xray $XRAY_VERSION"
 curl -fL --retry 3 -o "$WORK/xray.zip" "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/Xray-linux-${XRAY_ARCH}.zip"
 unzip -p "$WORK/xray.zip" xray > "$WORK/xray-new"
 chmod 755 "$WORK/xray-new"
-"$WORK/xray-new" version | head -n 1
+# Do not pipe this command into head under pipefail. Recent Xray versions
+# print several lines and receive SIGPIPE (exit 141) when head exits early.
+"$WORK/xray-new" version > "$WORK/xray-version.txt" 2>&1
+sed -n '1p' "$WORK/xray-version.txt"
 
 # Backup existing installation fully before replacing anything.
 echo '[3/7] 备份并移除旧面板及旧数据库'
@@ -219,8 +222,8 @@ sleep 3
 systemctl is-active --quiet x-ui || { echo 'x-ui 未运行'; exit 1; }
 # A panel can be active while its Xray process has crashed.
 pgrep -f 'xray-linux-' >/dev/null || { echo '[ERROR] Xray 进程未启动'; exit 1; }
-ss -H -lnt "( sport = :${SS_PORT} )" | grep -q . || { echo "[ERROR] TCP ${SS_PORT} 未监听"; exit 1; }
-ss -H -lnu "( sport = :${SS_PORT} )" | grep -q . || { echo "[ERROR] UDP ${SS_PORT} 未监听"; exit 1; }
+ss -H -lnt "( sport = :${SS_PORT} )" | grep . >/dev/null || { echo "[ERROR] TCP ${SS_PORT} 未监听"; exit 1; }
+ss -H -lnu "( sport = :${SS_PORT} )" | grep . >/dev/null || { echo "[ERROR] UDP ${SS_PORT} 未监听"; exit 1; }
 
 # Only write links after service actually starts.
 echo '[7/7] 输出 SS 节点与 OpenClash YAML'
@@ -238,7 +241,7 @@ with open('/root/multiip-ss-links.txt','w') as a,open('/root/multiip-ss-clash.ya
         b.write('  - '+json.dumps(node,ensure_ascii=False,separators=(',',':'))+'\n')
 PY
 chmod 600 /root/multiip-ss-links.txt /root/multiip-ss-clash.yaml
-if command -v ufw >/dev/null 2>&1 && ufw status | grep -q '^Status: active'; then
+if command -v ufw >/dev/null 2>&1 && ufw status | grep '^Status: active' >/dev/null; then
   ufw allow "${SS_PORT}/tcp" >/dev/null; ufw allow "${SS_PORT}/udp" >/dev/null; ufw allow "${PANEL_PORT}/tcp" >/dev/null
 fi
 COMMITTED=1

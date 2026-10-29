@@ -27,12 +27,24 @@ assert_contains "'network':'tcp,udp'" 'TCP and UDP enabled'
 assert_contains 'curl .*--interface .*addr' 'per-address source validation'
 assert_contains 'ext.*==.*addr' 'source address must match public result'
 assert_contains 'Xray-core/releases/latest' 'latest stable Xray discovery'
+assert_contains 'xray-new" version > .*xray-version\.txt' 'Xray version output captured without an early-closing pipe'
+assert_contains "sed -n '1p'.*xray-version\.txt" 'first Xray version line printed after the process exits'
 assert_contains 'run -test -config' 'full Xray configuration validation'
 assert_contains 'x-ui-reinstall-backup-' 'pre-install backup path'
 assert_contains '尝试恢复旧版' 'rollback path'
 assert_contains 'multiip-ss-links\.txt' 'multi-IP link output'
 assert_contains 'multiip-ss-clash\.yaml' 'OpenClash output'
 assert_contains "'udp':True" 'OpenClash UDP flag'
+
+if grep -Eq 'xray-new" version[[:space:]]*\|[[:space:]]*(head|grep -q)' "$INSTALLER"; then
+  printf 'FAIL: Xray version still uses an early-closing pipe that can exit 141 under pipefail\n' >&2
+  exit 1
+fi
+
+if grep -Eq 'ss -H -ln[tu].*\|[[:space:]]*grep -q' "$INSTALLER"; then
+  printf 'FAIL: listener verification still uses grep -q after ss under pipefail\n' >&2
+  exit 1
+fi
 
 if grep -Eiq 'nezhahq|NEZHA_INSTALL|NZ_CLIENT_SECRET|NZ_SERVER|NZ_TLS' "$INSTALLER"; then
   printf 'FAIL: Nezha functionality or configuration is present\n' >&2
