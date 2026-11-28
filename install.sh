@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# BUILD: MULTIIP-ARCHIVE-FIX-20261030-R3
+# BUILD: MULTIIP-ARCHIVE-FIX-20261128-R4
 # Fresh legacy x-ui 0.3.2 + recent Xray; multi-IP one-port Shadowsocks.
 set -Eeuo pipefail
 umask 077
-export DEBIAN_FRONTEND=noninteractive
 PANEL_USER="${XUI_USERNAME:-wochiniming}"
 PANEL_PASS="${XUI_PASSWORD:-wochiniming}"
 PANEL_PORT="${XUI_PANEL_PORT:-18181}"
@@ -12,7 +11,6 @@ SS_PORT="${SS_PORT:-80}"
 SS_METHOD="aes-256-gcm"
 XUI_VERSION="0.3.2"
 DB=/etc/x-ui/x-ui.db
-WORK="$(mktemp -d /tmp/xui-install.XXXXXXXX)"
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 BACKUP="/root/x-ui-reinstall-backup-$STAMP"
 LOG=/root/x-ui-multiip-diagnostic.log
@@ -29,9 +27,35 @@ for n in PANEL_PORT SS_PORT; do
 done
 [[ "$PANEL_PORT" != "$SS_PORT" ]] || { echo '面板端口不能与 SS 端口相同' >&2; exit 1; }
 [[ "$PANEL_USER" != *$'\n'* && "$PANEL_PASS" != *$'\n'* && "$SS_PASS" != *$'\n'* ]] || { echo '账号密码不能包含换行符' >&2; exit 1; }
-command -v apt-get >/dev/null || { echo '目前仅支持 Debian/Ubuntu apt 系统' >&2; exit 1; }
+if command -v apt-get >/dev/null 2>&1; then
+  PACKAGE_MANAGER=apt-get
+elif command -v dnf >/dev/null 2>&1; then
+  PACKAGE_MANAGER=dnf
+else
+  echo '未找到 apt-get 或 dnf，无法安装依赖' >&2
+  exit 1
+fi
+command -v systemctl >/dev/null 2>&1 || { echo '需要 systemd/systemctl' >&2; exit 1; }
 ARCH="$(uname -m)"
 case "$ARCH" in x86_64|amd64) XUI_ARCH=amd64; XRAY_ARCH=64;; aarch64|arm64) XUI_ARCH=arm64; XRAY_ARCH=arm64-v8a;; *) echo "不支持的架构: $ARCH" >&2; exit 1;; esac
+if [[ "${1:-}" == '--preflight' && $# -eq 1 ]]; then
+  printf '架构: %s\n包管理器: %s\n' "$ARCH" "$PACKAGE_MANAGER"
+  if [[ -e /usr/local/x-ui || -e /etc/x-ui || -e /etc/systemd/system/x-ui.service ]] ||
+    systemctl cat x-ui >/dev/null 2>&1; then
+    echo '已检测到现有 x-ui；普通安装会备份并重装，请先确认可覆盖'
+  else
+    echo '未检测到现有 x-ui'
+  fi
+  if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    printf 'firewalld 已启用；请按需检查 SS 端口 %s 的 TCP/UDP 规则\n' "$SS_PORT"
+  fi
+  exit 0
+fi
+if (( $# != 0 )); then
+  echo '用法: bash install.sh [--preflight]' >&2
+  exit 2
+fi
+WORK="$(mktemp -d /tmp/xui-install.XXXXXXXX)"
 mkdir -p "$BACKUP"
 report() {
   {
@@ -92,10 +116,18 @@ PY_JSON
 }
 trap rollback ERR EXIT
 
-echo '[installer] BUILD: MULTIIP-ARCHIVE-FIX-20261030-R3'
+echo '[installer] BUILD: MULTIIP-ARCHIVE-FIX-20261128-R4'
 echo '[1/7] 安装依赖并检测公网 IP'
-apt-get update -qq
-apt-get install -y -qq curl ca-certificates unzip tar python3 iproute2 procps >/dev/null
+if [[ "$PACKAGE_MANAGER" == apt-get ]]; then
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates unzip tar python3 iproute2 procps >/dev/null
+else
+  RPM_PACKAGES=(ca-certificates unzip tar python3 iproute procps-ng)
+  if ! command -v curl >/dev/null 2>&1; then
+    RPM_PACKAGES+=(curl)
+  fi
+  dnf -y install "${RPM_PACKAGES[@]}" >/dev/null
+fi
 mapfile -t IPS < <(ip -o -4 addr show scope global | python3 -c 'import sys,ipaddress; a=set();[(a.add(x.split()[3].split("/")[0])) for x in sys.stdin]; print("\n".join(sorted((x for x in a if ipaddress.ip_address(x).is_global),key=lambda s:tuple(map(int,s.split("."))))))')
 ((${#IPS[@]})) || { echo '网卡没有检测到公网 IPv4' >&2; exit 1; }
 printf '检测到 %s 个公网 IP: %s\n' "${#IPS[@]}" "${IPS[*]}"
@@ -243,6 +275,8 @@ PY
 chmod 600 /root/multiip-ss-links.txt /root/multiip-ss-clash.yaml
 if command -v ufw >/dev/null 2>&1 && ufw status | grep '^Status: active' >/dev/null; then
   ufw allow "${SS_PORT}/tcp" >/dev/null; ufw allow "${SS_PORT}/udp" >/dev/null; ufw allow "${PANEL_PORT}/tcp" >/dev/null
+elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+  printf 'firewalld 已启用；请按需在对应区域放行 SS 端口 %s/TCP 和 %s/UDP。\n' "$SS_PORT" "$SS_PORT"
 fi
 COMMITTED=1
 report

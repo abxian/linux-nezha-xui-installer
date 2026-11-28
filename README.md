@@ -5,7 +5,7 @@
 - `install.sh`：旧版 x-ui `0.3.2` + 新版 Xray + Shadowsocks，默认端口 `80`
 - `install-3xui-reality.sh`：最新版 3x-ui + VLESS REALITY，默认端口 `443`
 
-两套面板都使用 `/usr/local/x-ui` 和 `x-ui` 服务，不能同时安装在一台服务器上。脚本面向网卡直接配置了一个或多个公网 IPv4 的 Debian/Ubuntu VPS；每个公网 IP 会生成一条独立节点。
+两套面板都使用 `/usr/local/x-ui` 和 `x-ui` 服务，不能同时安装在一台服务器上。脚本面向网卡直接配置了一个或多个公网 IPv4 的 VPS；每个公网 IP 会生成一条独立节点。两套脚本各自的系统要求见对应章节。
 
 ## 3x-ui + VLESS REALITY 443
 
@@ -81,7 +81,7 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/abxian/linux-nezha-
 - `/root/x-ui-multiip-diagnostic.log`：脱敏诊断日志
 - `/root/x-ui-reinstall-backup-时间戳/`：本次安装前备份
 
-目前 x-ui 脚本仅支持 Debian/Ubuntu 的 `apt` 系统以及 x86_64、arm64。它会验证 Xray 完整配置、服务进程和 TCP/UDP 监听；UDP 是否从对应公网 IP 出站仍需在路由器端实测。
+x-ui + Shadowsocks 脚本支持 Debian/Ubuntu（`apt-get`）和 AlmaLinux（`dnf`），架构为 x86_64、arm64。运行 `bash install.sh --preflight` 可只读检查包管理器、架构和现有 x-ui。若 firewalld 已启用，按需在对应区域放行 SS 端口的 TCP/UDP，脚本会提示端口。它会验证 Xray 完整配置、服务进程和 TCP/UDP 监听；UDP 是否从对应公网 IP 出站仍需在路由器端实测。
 
 ## 验证与卸载
 
