@@ -313,16 +313,23 @@ generate_client_values() {
   [[ "$REALITY_SHORT_ID" =~ ^[0-9a-f]{16}$ ]] || die '生成 REALITY short ID 失败'
 }
 
-panel_login() {
-  local base csrf_response login_response
-  base=$(panel_base_url)
-  API_COOKIES="$WORK_DIR/3x-ui.cookies"
+refresh_panel_csrf_token() {
+  local base="$1" csrf_response
   csrf_response=$(curl --fail --show-error --silent \
+    --cookie "$API_COOKIES" \
     --cookie-jar "$API_COOKIES" \
     "$base/csrf-token")
   json_success "$csrf_response" || die '3x-ui CSRF 令牌获取失败'
   API_CSRF_TOKEN=$(jq -er '.obj | select(type == "string")' <<<"$csrf_response")
   [[ "$API_CSRF_TOKEN" =~ ^[A-Za-z0-9_-]{32,128}$ ]] || die '3x-ui 返回的 CSRF 令牌格式无效'
+}
+
+panel_login() {
+  local base login_response
+  base=$(panel_base_url)
+  API_COOKIES="$WORK_DIR/3x-ui.cookies"
+  : >"$API_COOKIES"
+  refresh_panel_csrf_token "$base"
   login_response=$(curl --fail --show-error --silent \
     --cookie "$API_COOKIES" \
     --cookie-jar "$API_COOKIES" \
@@ -331,6 +338,8 @@ panel_login() {
     --data "$(jq -cn --arg username "$XUI_USERNAME" --arg password "$XUI_PASSWORD" '{username:$username,password:$password}')" \
     "$base/login")
   json_success "$login_response" || die '3x-ui 本机登录失败'
+  # 3x-ui clears the anonymous session and its token on successful login.
+  refresh_panel_csrf_token "$base"
 }
 
 panel_inbounds() {

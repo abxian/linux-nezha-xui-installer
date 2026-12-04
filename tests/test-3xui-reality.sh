@@ -102,8 +102,19 @@ fi
 curl() {
   printf '%s\n' "$*" >>"$mock_dir/curl.log"
   case "$*" in
-    *'/csrf-token'*) printf '{"success":true,"obj":"abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE"}' ;;
-    *'/login'*) printf '{"success":true}' ;;
+    *'/csrf-token'*)
+      if [[ -s "$API_COOKIES" ]]; then
+        [[ "$*" == *"--cookie $API_COOKIES --cookie-jar $API_COOKIES"* ]] || return 22
+        printf '{"success":true,"obj":"authenticated-csrf-token-0123456789"}'
+      else
+        printf '{"success":true,"obj":"anonymous-csrf-token-0123456789AB"}'
+      fi
+      ;;
+    *'/login'*)
+      [[ "$*" == *'X-CSRF-Token: anonymous-csrf-token-0123456789AB'* ]] || return 22
+      printf 'authenticated session\n' >"$API_COOKIES"
+      printf '{"success":true}'
+      ;;
     *'/panel/api/inbounds/list'*)
       if [[ -e "$mock_dir/inbound-created" ]]; then
         jq -cn \
@@ -118,7 +129,11 @@ curl() {
       printf '{"success":true,"obj":{"privateKey":"%s","publicKey":"%s"}}' \
         "$REALITY_PRIVATE_KEY" "$REALITY_PUBLIC_KEY"
       ;;
-    *'/panel/api/inbounds/add'*) touch "$mock_dir/inbound-created"; printf '{"success":true}' ;;
+    *'/panel/api/inbounds/add'*)
+      [[ "$*" == *'X-CSRF-Token: authenticated-csrf-token-0123456789'* ]] || return 22
+      touch "$mock_dir/inbound-created"
+      printf '{"success":true}'
+      ;;
     *'/panel/api/xray/update'*) touch "$mock_dir/xray-updated"; printf '{"success":true}' ;;
     *'/panel/api/xray/'*)
       if [[ -e "$mock_dir/xray-updated" ]]; then
@@ -138,11 +153,7 @@ systemctl() { return 0; }
 port_in_use() { return 0; }
 
 create_reality_inbound
-grep -q '/reality/csrf-token' "$mock_dir/curl.log"
-if [[ $(grep -c 'X-CSRF-Token: abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE' "$mock_dir/curl.log") -lt 2 ]]; then
-  printf 'FAIL: login and inbound POST did not both carry the CSRF token\n' >&2
-  exit 1
-fi
+assert_eq '2' "$(grep -c '/reality/csrf-token' "$mock_dir/curl.log")" 'CSRF fetches before and after login'
 grep -q '/reality/panel/api/inbounds/add' "$mock_dir/curl.log"
 grep -q '"port":443' "$mock_dir/curl.log"
 grep -q '"protocol":"vless"' "$mock_dir/curl.log"
