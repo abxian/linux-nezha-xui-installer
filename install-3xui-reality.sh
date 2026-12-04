@@ -659,6 +659,7 @@ write_connection_files() {
       printf '    reality-opts:\n'
       printf '      public-key: %s\n' "$REALITY_PUBLIC_KEY"
       printf '      short-id: %s\n' "$REALITY_SHORT_ID"
+      printf '      support-x25519mlkem768: true\n'
       printf '    client-fingerprint: chrome\n'
     done
   } >"$clash_yaml"
